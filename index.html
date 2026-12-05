@@ -1,0 +1,96 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#8a4a2f"><title>Degrau · Hábitos e metas</title><meta name="degrau-version" content="1"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f3ede2;color:#3a2b23;font:15px system-ui,-apple-system,sans-serif}
+header{background:#8a4a2f;color:#fff;padding:16px max(18px,calc((100% - 832px)/2));padding-top:max(16px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+header img{width:48px;height:48px;border-radius:12px}
+header .grow{flex:1;min-width:0}
+h1,h2,h3,p{margin:0}
+h1{font:bold 28px Georgia,serif}
+h2{font:bold 21px Georgia,serif}
+h3{font:bold 17px Georgia,serif}
+header small{color:#f4dccd;display:block}
+header button{background:#a65d3e;color:#fff;border-color:#b9714f;font-size:13px;padding:8px 11px}
+main{max-width:860px;margin:auto;padding:14px 14px 100px}
+.muted,small.muted{color:#7f6e62;font-size:12px}
+.card{background:#fffaf2;border:1px solid #e3d7c6;border-radius:18px;padding:16px;margin:12px 0}
+.hero{background:#8a4a2f;color:#fff;border:0}
+.hero .muted{color:#f4dccd}
+nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:10px 0 4px;position:sticky;top:0;z-index:5;background:#f3ede2}
+nav button{font-size:13px;padding:10px 4px;min-height:44px}
+nav .on{background:#8a4a2f;color:#fff;border-color:#8a4a2f}
+button,input,select,textarea{font:inherit;border:1px solid #dccfbd;border-radius:11px;padding:10px;background:#fff;color:#3a2b23;min-width:0}
+button{cursor:pointer;font-weight:600;background:#efe4d4}
+button.primary{background:#8a4a2f;color:#fff;border-color:#8a4a2f}
+button.danger{background:#f8e3df;color:#a23a2c;border-color:#efc9c1}
+button.ghost{background:transparent;border-color:transparent}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%}
+label{display:block;font-weight:600;margin:12px 0 4px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.bar{height:9px;background:#ecdfcd;border-radius:9px;overflow:hidden;margin:10px 0 2px}
+.bar i{display:block;height:100%;background:#d9a35f;border-radius:9px;transition:width .3s}
+.hero .bar{background:#a8664a}
+.hero .bar i{background:#f2c98a}
+.habit{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eee2d2}
+.habit:last-child{border:0}
+.emoji{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:22px;flex-shrink:0}
+.habit .name{font-weight:650;overflow-wrap:anywhere}
+.habit.done .name{color:#8d7a6c}
+.check{width:46px;height:46px;border-radius:50%;border:2px solid #d7c6b1;background:#fff;font-size:20px;padding:0;display:grid;place-items:center;flex-shrink:0;color:#fff}
+.check.on{border-color:transparent}
+.counter{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.counter button{width:38px;height:38px;padding:0;border-radius:50%;font-size:19px}
+.counter b{min-width:52px;text-align:center;font-size:14px}
+.daynav{display:flex;align-items:center;gap:8px}
+.daynav button{background:#a65d3e;color:#fff;border-color:#b9714f;width:40px;padding:8px 0}
+.daynav input{width:auto;max-width:170px;background:#a65d3e;color:#fff;border-color:#b9714f}
+.week{display:grid;grid-template-columns:minmax(90px,1.6fr) repeat(7,minmax(30px,1fr));gap:4px;align-items:center}
+.week .h{font-size:11px;text-align:center;color:#7f6e62}
+.week .h.today{color:#8a4a2f;font-weight:700}
+.week .lbl{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell{aspect-ratio:1;border-radius:9px;border:1px solid #e3d7c6;background:#fff;padding:0;font-size:12px;display:grid;place-items:center;color:#fff;max-height:44px}
+.cell.off{background:#f1e9dd;border-style:dashed;color:#bba996}
+.cell.part{color:#3a2b23}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.cal span{aspect-ratio:1;border-radius:7px;background:#efe6d8;font-size:10px;display:grid;place-items:center;color:#8d7a6c}
+.cal span.blank{background:transparent}
+.cal span.on{color:#fff;font-weight:700}
+.cal span.future{opacity:.4}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.stat{background:#f6eee2;border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font:bold 21px Georgia,serif}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips label{margin:0;font-weight:500;border:1px solid #dccfbd;border-radius:99px;padding:7px 11px;background:#fff;cursor:pointer}
+.chips input{display:none}
+.chips label:has(input:checked){background:#8a4a2f;color:#fff;border-color:#8a4a2f}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches label{margin:0;width:34px;height:34px;border-radius:50%;cursor:pointer;border:3px solid transparent}
+.swatches input{display:none}
+.swatches label:has(input:checked){border-color:#3a2b23}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog{width:min(94vw,520px);max-height:90vh;overflow:auto;border:0;border-radius:20px;background:#fffaf2;color:#3a2b23;padding:18px}
+dialog::backdrop{background:#2a1b13aa}
+.status{font-size:12px;color:#7f6e62;padding:6px 2px 0;min-height:20px}
+.empty{padding:18px 4px;color:#7f6e62;text-align:center;line-height:1.5}
+.login{max-width:420px;margin:30px auto;padding:22px}
+.login img{width:92px;display:block;margin:0 auto 8px;border-radius:20px}
+.login h1{text-align:center;color:#8a4a2f}
+.login p.sub{text-align:center;color:#7f6e62;margin:4px 0 8px}
+.error{color:#a23a2c;white-space:pre-wrap;margin-top:10px}
+.section-title{font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#a65d3e;margin:14px 0 2px;font-weight:700}
+@media(max-width:420px){nav button{font-size:12px}.counter b{min-width:44px}.habit{gap:9px}.emoji{width:40px;height:40px}}
+</style></head><body>
+<section id="login" class="card login" hidden><img src="icon.svg" alt=""><h1>Degrau</h1><p class="sub">Um degrau de cada vez.</p>
+<form id="loginform"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required minlength="6">
+<div class="row" style="margin-top:14px"><button class="primary grow">Entrar</button><button type="button" id="signup" class="grow">Criar conta</button></div></form>
+<p style="margin-top:10px"><button type="button" id="google" style="width:100%">Entrar com Google</button></p><p id="loginmsg" class="error"></p></section>
+<div id="app" hidden><header><img src="icon.svg" alt=""><div class="grow"><h1>Degrau</h1><small>Hábitos e metas, um degrau por dia</small></div><button id="logout">Sair</button></header>
+<main><nav id="nav"></nav><div id="status" class="status"></div><div id="content"></div></main></div>
+<dialog id="modal"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="app.js?v=1"></script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
+</body></html>

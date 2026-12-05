@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Degrau — Hábitos e metas",
+  "short_name": "Degrau",
+  "description": "Hábitos e metas, um degrau por dia.",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3EDE2",
+  "theme_color": "#8a4a2f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
