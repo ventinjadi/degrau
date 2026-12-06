@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#8a4a2f"><title>Degrau · Hábitos e metas</title><meta name="degrau-version" content="1"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><style>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#8a4a2f"><title>Degrau · Hábitos e metas</title><meta name="degrau-version" content="2"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#f3ede2;color:#3a2b23;font:15px system-ui,-apple-system,sans-serif}
@@ -84,13 +84,13 @@ dialog::backdrop{background:#2a1b13aa}
 @media(max-width:420px){nav button{font-size:12px}.counter b{min-width:44px}.habit{gap:9px}.emoji{width:40px;height:40px}}
 </style></head><body>
 <section id="login" class="card login" hidden><img src="icon.svg" alt=""><h1>Degrau</h1><p class="sub">Um degrau de cada vez.</p>
-<form id="loginform"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required minlength="6">
+<form id="loginform"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username email" inputmode="email" required><label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required minlength="6">
 <div class="row" style="margin-top:14px"><button class="primary grow">Entrar</button><button type="button" id="signup" class="grow">Criar conta</button></div></form>
-<p style="margin-top:10px"><button type="button" id="google" style="width:100%">Entrar com Google</button></p><p id="loginmsg" class="error"></p></section>
+<p style="margin-top:10px"><button type="button" id="google" style="width:100%">Entrar com Google</button></p><p style="margin-top:6px;text-align:center"><button type="button" id="forgot" class="ghost" style="text-decoration:underline;font-weight:500">Esqueci a senha</button></p><p id="loginmsg" class="error"></p></section>
 <div id="app" hidden><header><img src="icon.svg" alt=""><div class="grow"><h1>Degrau</h1><small>Hábitos e metas, um degrau por dia</small></div><button id="logout">Sair</button></header>
 <main><nav id="nav"></nav><div id="status" class="status"></div><div id="content"></div></main></div>
 <dialog id="modal"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body></html>

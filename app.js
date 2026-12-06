@@ -1,6 +1,23 @@
 'use strict';
 const $ = x => document.getElementById(x);
-const sb = window.supabase?.createClient('https://xnqhbicvmjzqxzqnatqp.supabase.co', 'sb_publishable_mVvI7bFqNltSEXdX_qjPGw_zyK8v6Q4', { auth: { storageKey: 'degrau-auth-v1' } });
+// Os apps da Jadi ficam todos em ventinjadi.github.io e usam a mesma conta do Supabase.
+// Se ela já entrou em outro app neste navegador, o Degrau usa o mesmo login (mesma chave),
+// assim não precisa digitar e-mail e senha de novo.
+const OWN_KEY = 'degrau-auth-v1';
+function pickAuthKey() {
+  try {
+    if (localStorage.getItem(OWN_KEY) || localStorage.getItem('degrau-no-share')) return OWN_KEY;
+    const pref = localStorage.getItem('degrau-shared-key');
+    const ok = k => { try { const v = JSON.parse(localStorage.getItem(k)); return !!(v && v.refresh_token && v.user && v.user.id); } catch { return false; } };
+    if (pref && ok(pref)) return pref;
+    const keys = Object.keys(localStorage).filter(k => k !== OWN_KEY && (/-auth-v\d+$/.test(k) || /^sb-xnqhbicvmjzqxzqnatqp-auth-token$/.test(k)) && ok(k));
+    keys.sort((a, b) => (a.startsWith('bolso') ? -1 : 0) - (b.startsWith('bolso') ? -1 : 0));
+    if (keys[0]) { localStorage.setItem('degrau-shared-key', keys[0]); return keys[0]; }
+  } catch {}
+  return OWN_KEY;
+}
+const AUTH_KEY = pickAuthKey();
+const sb = window.supabase?.createClient('https://xnqhbicvmjzqxzqnatqp.supabase.co', 'sb_publishable_mVvI7bFqNltSEXdX_qjPGw_zyK8v6Q4', { auth: { storageKey: AUTH_KEY } });
 const TABLE = 'degrau_state';
 
 /* ---------- utilidades ---------- */
@@ -104,8 +121,8 @@ addEventListener('beforeunload', e => { if (user && !blocked && savedId !== chan
 /* ---------- login ---------- */
 $('loginform').onsubmit = async e => {
   e.preventDefault(); $('loginmsg').textContent = 'Entrando…';
-  try { const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value, password: $('password').value }); if (error) throw error; $('loginmsg').textContent = ''; await load(data.user); }
-  catch (e) { $('loginmsg').textContent = e.message; }
+  try { const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value }); if (error) throw error; $('loginmsg').textContent = ''; await load(data.user); }
+  catch (e) { $('loginmsg').textContent = /invalid login/i.test(e.message) ? 'E-mail ou senha incorretos. Use a mesma conta dos seus outros apps, ou toque em "Esqueci a senha".' : e.message; }
 };
 $('signup').onclick = async () => {
   if (!$('loginform').reportValidity()) return;
@@ -115,12 +132,30 @@ $('signup').onclick = async () => {
     if (data.session) await load(data.user); else $('loginmsg').textContent = 'Confira seu e-mail para confirmar a conta.';
   } catch (e) { $('loginmsg').textContent = e.message; }
 };
+$('forgot').onclick = async () => {
+  const email = $('email').value.trim();
+  if (!email) { $('loginmsg').textContent = 'Digite seu e-mail acima e toque de novo em "Esqueci a senha".'; $('email').focus(); return; }
+  try { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw error; $('loginmsg').textContent = 'Enviamos um link para ' + email + '. Abra o e-mail para criar uma senha nova.'; }
+  catch (e) { $('loginmsg').textContent = e.message; }
+};
+async function askNewPassword() {
+  const p = prompt('Digite a nova senha (mínimo 6 caracteres):');
+  if (!p) return;
+  if (p.length < 6) { alert('A senha precisa ter pelo menos 6 caracteres.'); return askNewPassword(); }
+  const { error } = await sb.auth.updateUser({ password: p });
+  alert(error ? 'Não consegui trocar a senha: ' + error.message : 'Senha nova salva! Ela vale para todos os seus apps.');
+}
 $('google').onclick = async () => {
   try { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; }
   catch (e) { $('loginmsg').textContent = e.message; }
 };
 $('logout').onclick = async () => {
   if (saving || pending) { alert('Aguarde terminar de salvar.'); return; }
+  if (AUTH_KEY !== OWN_KEY) {
+    // Login compartilhado: sair só do Degrau, sem deslogar os outros apps
+    if (!confirm('Sair do Degrau? Você continua conectada nos outros apps.')) return;
+    localStorage.setItem('degrau-no-share', '1'); location.reload(); return;
+  }
   const { error } = await sb.auth.signOut(); if (error) { status(esc(error.message)); return; }
   user = null; state = initial(); revision = null; $('app').hidden = true; $('login').hidden = false; $('password').value = ''; $('loginmsg').textContent = '';
 };
@@ -455,7 +490,10 @@ let lastToday = today();
 document.addEventListener('visibilitychange', () => { if (document.hidden || !user) return; const t = today(); if (t !== lastToday) { if (day === lastToday) day = t; lastToday = t; if (!modal.open) render(); } });
 (async () => {
   if (!sb) { $('login').hidden = false; $('loginmsg').textContent = 'Não foi possível carregar o Supabase. Confira sua conexão.'; return; }
-  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' && session?.user && !user) load(session.user); });
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(askNewPassword, 300);
+    if ((ev === 'SIGNED_IN' || ev === 'PASSWORD_RECOVERY') && session?.user && !user) load(session.user);
+  });
   const { data } = await sb.auth.getSession();
   if (data.session?.user) await load(data.session.user); else $('login').hidden = false;
 })();
