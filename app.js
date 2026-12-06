@@ -347,7 +347,9 @@ function habitRow(h, d) {
   const st = streak(h);
   if (h.source) sub += ` · via ${SOURCES[h.source].app}`;
   if (st) sub += ` · 🪜 ${st} ${h.freq === 'weekly' ? (st === 1 ? 'semana' : 'semanas') : (st === 1 ? 'degrau' : 'degraus')}`;
-  return `<div class="habit ${done ? 'done' : ''}">${emojiBox(h)}<div class="grow"><div class="name">${esc(h.name)}</div><small class="muted">${sub}</small></div>${control(h, d)}</div>`;
+  const metaTxt = h.freq === 'weekly' ? timesAt(h, d) + 'x/semana' : h.kind === 'count' ? (h.source ? fmtVal(h, targetAt(h, d)) : num(targetAt(h, d)) + ' ' + h.unit) + '/dia' : '';
+  const metaBtn = metaTxt ? `<button class="metachip" data-act="edithabit" data-h="${h.id}" aria-label="Mudar a meta de ${esc(h.name)}">🎯 Meta: ${esc(metaTxt)} ✎</button>` : '';
+  return `<div class="habit ${done ? 'done' : ''}">${emojiBox(h)}<div class="grow"><div class="name">${esc(h.name)}</div><small class="muted">${sub}</small>${metaBtn}</div>${control(h, d)}</div>`;
 }
 
 function viewHoje() {
