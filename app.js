@@ -395,7 +395,7 @@ function viewSemana() {
   const label = `${fmtDate(ws, { day: 'numeric', month: 'short' })} – ${fmtDate(days[6], { day: 'numeric', month: 'short' })}`;
   return `<section class="card"><div class="row between"><button data-act="week" data-n="-1">‹</button><div style="text-align:center"><h3>${label}</h3><small class="muted">${need ? Math.round(got / need * 100) + '% dos hábitos diários cumpridos' : ''}</small></div><button data-act="week" data-n="1" ${addDays(ws, 7) > t ? 'disabled' : ''}>›</button></div></section>
   <section class="card"><div class="week"><div></div>${days.map(d => `<div class="h ${d === t ? 'today' : ''}">${WD[wd(d)]}<br>${parse(d).getDate()}</div>`).join('')}${rows}</div>
-  <p class="muted" style="margin-top:12px">Toque num quadrado para marcar. Nos hábitos de quantidade, cada toque soma 1. Quadrados tracejados são dias fora da programação. Hábitos automáticos (Ritmo, Gota, Pausa) se marcam sozinhos.</p></section>`;
+  <p class="muted" style="margin-top:12px">Toque numa bolinha para marcar. Nos hábitos de quantidade, cada toque soma 1. Bolinhas tracejadas são dias fora da programação. Hábitos automáticos (Ritmo, Gota, Pausa) se marcam sozinhos.</p></section>`;
 }
 
 function viewMetas() {
