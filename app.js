@@ -416,8 +416,25 @@ function viewMetas() {
       <div class="row" style="margin-top:10px">${!g.habit && !done ? `<button class="primary" data-act="addentry" data-g="${g.id}">+ Registrar</button>` : ''}<button data-act="editgoal" data-g="${g.id}">Editar</button></div></section>`;
   };
   const open = state.goals.filter(g => goalProgress(g) < g.target && g.deadline >= t), closed = state.goals.filter(g => !open.includes(g));
-  return `<section class="card hero"><h2>Metas</h2><p style="margin-top:6px">Onde você quer chegar. Ligue uma meta a um hábito e ela anda sozinha a cada degrau.</p><p style="margin-top:12px"><button data-act="newgoal" style="background:#f2c98a;color:#3a2b23;border-color:#f2c98a">+ Nova meta</button></p></section>
-  ${open.length ? open.map(card).join('') : '<p class="empty">Nenhuma meta em andamento.</p>'}
+  const habitCard = h => {
+    const w = h.freq === 'weekly', cur = at(h, t), ps = periods(h), last = [...ps].reverse().find(x => x.from <= t) || ps[0];
+    let now, pct;
+    if (w) { const c = weekCount(h, t); now = `Esta semana: <b>${c} de ${cur.times}</b>`; pct = Math.min(100, Math.round(c / cur.times * 100)); }
+    else if (h.kind === 'count') { const v = val(h, t), tg = targetAt(h, t); now = `Hoje: <b>${h.source ? fmtVal(h, v) : num(v)} de ${h.source ? fmtVal(h, tg) : num(tg) + ' ' + esc(h.unit)}</b>`; pct = Math.min(100, Math.round(v / tg * 100)); }
+    else { const on = doneOn(h, t); now = `Hoje: <b>${on ? 'feito ✓' : 'ainda não'}</b>`; pct = on ? 100 : 0; }
+    const changes = ps.length - 1, next = ps.find(x => x.from > t);
+    return `<section class="card"><div class="row"><div class="emoji" style="background:${h.color}26">${esc(h.emoji)}</div><div class="grow"><h3>${esc(h.name)}</h3><small class="muted">🎯 ${esc(metaLabel(h, cur))}${h.source ? ' · via ' + SOURCES[h.source].app : ''}</small></div></div>
+      <div class="bar"><i style="width:${pct}%;background:${h.color}"></i></div>
+      <div class="row between"><span>${now}</span>${last && last.need ? `<small class="muted">${Math.round(last.got / last.need * 100)}% cumprido desde ${fmtDate(last.from, { day: '2-digit', month: '2-digit' })}</small>` : ''}</div>
+      ${next ? `<p class="muted" style="margin-top:6px">Próxima mudança: ${esc(metaLabel(h, next))} a partir de ${fmtDate(next.from)}</p>` : ''}
+      ${changes ? `<p class="muted" style="margin-top:4px">${changes} ${changes === 1 ? 'mudança' : 'mudanças'} de meta · histórico completo na aba Progresso</p>` : ''}
+      <div class="row" style="margin-top:10px"><button data-act="edithabit" data-h="${h.id}">Mudar meta</button></div></section>`;
+  };
+  const hs = active();
+  return `<section class="card hero"><h2>Metas</h2><p style="margin-top:6px">As metas dos seus hábitos e as metas com prazo, como "ler 12 livros até junho".</p><p style="margin-top:12px"><button data-act="newgoal" style="background:#f2c98a;color:#3a2b23;border-color:#f2c98a">+ Nova meta com prazo</button></p></section>
+  ${hs.length ? `<p class="section-title">Metas dos hábitos</p>${hs.map(habitCard).join('')}` : ''}
+  <p class="section-title">Metas com prazo</p>
+  ${open.length ? open.map(card).join('') : '<p class="empty">Nenhuma meta com prazo ainda. Toque em "+ Nova meta com prazo" para criar uma, por exemplo "Treinar 150 vezes até dezembro", que anda sozinha pelo hábito de musculação.</p>'}
   ${closed.length ? `<p class="section-title">Concluídas e encerradas</p>${closed.map(card).join('')}` : ''}`;
 }
 
