@@ -121,7 +121,8 @@ function valid(s) {
     if (!s || s.version !== 1 || !Array.isArray(s.habits) || !Array.isArray(s.goals) || typeof s.log !== 'object' || Array.isArray(s.log) || !s.log) return false;
     const okHabit = h => h && ID.test(h.id) && typeof h.name === 'string' && ['check', 'count'].includes(h.kind) && ['daily', 'days', 'weekly'].includes(h.freq)
       && Array.isArray(h.days) && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && Number.isInteger(h.times) && h.times >= 1 && h.times <= 7
-      && Number.isInteger(h.target) && h.target >= 1 && DATE.test(h.start) && typeof h.archived === 'boolean' && (h.source == null || h.source in SOURCES);
+      && Number.isInteger(h.target) && h.target >= 1 && DATE.test(h.start) && typeof h.archived === 'boolean' && (h.source == null || h.source in SOURCES)
+      && (h.plan == null || Array.isArray(h.plan) && h.plan.every(x => x && DATE.test(x.from) && Number.isInteger(x.target) && x.target >= 1 && Number.isInteger(x.times) && x.times >= 1 && x.times <= 7));
     const okGoal = g => g && ID.test(g.id) && typeof g.name === 'string' && typeof g.target === 'number' && g.target > 0 && DATE.test(g.start) && DATE.test(g.deadline)
       && (g.habit === null || ID.test(g.habit)) && Array.isArray(g.entries) && g.entries.every(e => e && ID.test(e.id) && DATE.test(e.date) && typeof e.amount === 'number' && isFinite(e.amount));
     const okLog = Object.entries(s.log).every(([d, v]) => DATE.test(d) && v && typeof v === 'object' && Object.entries(v).every(([k, n]) => ID.test(k) && Number.isInteger(n) && n >= 0 && n <= 100000));
@@ -224,11 +225,16 @@ $('logout').onclick = async () => {
 const active = () => state.habits.filter(h => !h.archived);
 const habit = id => state.habits.find(h => h.id === id);
 const val = (h, d) => h.source ? (ext[h.source]?.[d] || 0) : (state.log[d]?.[h.id] || 0);
-const goalOf = h => h.kind === 'check' ? 1 : h.target;
-const doneOn = (h, d) => val(h, d) >= goalOf(h);
+// Histórico de metas: cada mudança vale a partir de uma data, e o passado continua avaliado pela meta da época
+const planOf = h => (h.plan && h.plan.length ? h.plan : [{ from: h.start, target: h.target, times: h.times }]).slice().sort((a, b) => a.from.localeCompare(b.from));
+const at = (h, d) => { const p = planOf(h); let cur = p[0]; for (const x of p) if (x.from <= d) cur = x; return cur; };
+const targetAt = (h, d) => at(h, d).target;
+const timesAt = (h, d) => at(h, weekStart(d)).times;
+const goalOf = (h, d = today()) => h.kind === 'check' ? 1 : targetAt(h, d);
+const doneOn = (h, d) => val(h, d) >= goalOf(h, d);
 const dueOn = (h, d) => d >= h.start && (h.freq !== 'days' || h.days.includes(wd(d)));
 const weekCount = (h, d) => { let n = 0, s = weekStart(d); for (let i = 0; i < 7; i++) { const x = addDays(s, i); if (x >= h.start && doneOn(h, x)) n++; } return n; };
-const freqLabel = h => h.freq === 'daily' ? 'Todo dia' : h.freq === 'weekly' ? h.times + 'x por semana' : WEEK_ORDER.filter(d => h.days.includes(d)).map(d => WD[d]).join(', ');
+const freqLabel = h => h.freq === 'daily' ? 'Todo dia' : h.freq === 'weekly' ? timesAt(h, today()) + 'x por semana' : WEEK_ORDER.filter(d => h.days.includes(d)).map(d => WD[d]).join(', ');
 
 function setVal(h, d, n) {
   commit(s => {
@@ -242,9 +248,9 @@ function streak(h) {
   const t = today();
   if (h.freq === 'weekly') {
     let w = weekStart(t), n = 0;
-    if (weekCount(h, t) >= h.times) n++;
+    if (weekCount(h, t) >= timesAt(h, t)) n++;
     w = addDays(w, -7);
-    while (addDays(w, 6) >= h.start && n < 600) { if (weekCount(h, w) >= h.times) { n++; w = addDays(w, -7); } else break; }
+    while (addDays(w, 6) >= h.start && n < 600) { if (weekCount(h, w) >= timesAt(h, w)) { n++; w = addDays(w, -7); } else break; }
     return n;
   }
   let d = t, n = 0;
@@ -257,7 +263,7 @@ function streak(h) {
 function bestStreak(h) {
   const t = today(); let best = 0, cur = 0;
   if (h.freq === 'weekly') {
-    for (let w = weekStart(h.start); w <= t; w = addDays(w, 7)) { if (weekCount(h, w) >= h.times) best = Math.max(best, ++cur); else if (w !== weekStart(t)) cur = 0; }
+    for (let w = weekStart(h.start); w <= t; w = addDays(w, 7)) { if (weekCount(h, w) >= timesAt(h, w)) best = Math.max(best, ++cur); else if (w !== weekStart(t)) cur = 0; }
     return best;
   }
   for (let d = h.start; d <= t; d = addDays(d, 1)) { if (!dueOn(h, d)) continue; if (doneOn(h, d)) best = Math.max(best, ++cur); else if (d !== t) cur = 0; }
@@ -267,12 +273,31 @@ function rate30(h) {
   const t = today();
   if (h.freq === 'weekly') {
     let got = 0, need = 0;
-    for (let i = 1; i <= 4; i++) { const w = addDays(weekStart(t), -7 * i); if (addDays(w, 6) < h.start) break; got += Math.min(weekCount(h, w), h.times); need += h.times; }
+    for (let i = 1; i <= 4; i++) { const w = addDays(weekStart(t), -7 * i); if (addDays(w, 6) < h.start) break; got += Math.min(weekCount(h, w), timesAt(h, w)); need += timesAt(h, w); }
     return need ? Math.round(got / need * 100) : null;
   }
   let got = 0, need = 0;
   for (let i = 0; i < 30; i++) { const d = addDays(t, -i); if (d < h.start) break; if (!dueOn(h, d)) continue; if (d === t && !doneOn(h, d)) continue; need++; if (doneOn(h, d)) got++; }
   return need ? Math.round(got / need * 100) : null;
+}
+const metaLabel = (h, x) => h.freq === 'weekly' ? x.times + 'x por semana' : h.kind === 'count' ? (h.source ? fmtVal(h, x.target) : num(x.target) + ' ' + h.unit) + ' por dia' : 'feito';
+function periods(h) {
+  const p = planOf(h), t = today();
+  return p.map((x, i) => {
+    const from = x.from < h.start ? h.start : x.from, to = p[i + 1] ? addDays(p[i + 1].from, -1) : null, end = to && to < t ? to : t;
+    let got = 0, need = 0;
+    if (from <= end) {
+      if (h.freq === 'weekly') { for (let w = weekStart(from); w <= end; w = addDays(w, 7)) { if (addDays(w, 6) > t && weekCount(h, w) < x.times) continue; need++; if (weekCount(h, w) >= x.times) got++; } }
+      else for (let d = from; d <= end; d = addDays(d, 1)) { if (!dueOn(h, d)) continue; if (d === t && !doneOn(h, d)) continue; need++; if (doneOn(h, d)) got++; }
+    }
+    const prev = p[i - 1], key = h.freq === 'weekly' ? 'times' : 'target';
+    return { ...x, from, to, got, need, trend: prev ? (x[key] > prev[key] ? '↑' : x[key] < prev[key] ? '↓' : '=') : '' };
+  });
+}
+function planHtml(h) {
+  if (h.kind === 'check' && h.freq !== 'weekly') return '';
+  const ps = periods(h), w = h.freq === 'weekly';
+  return `<p class="section-title">Metas ao longo do tempo</p>${ps.map(x => `<div class="row between" style="padding:7px 0;border-bottom:1px solid #eee2d2"><div><b>${x.trend ? `<span style="color:${x.trend === '↑' ? '#3f6b5a' : x.trend === '↓' ? '#a23a2c' : '#7f6e62'}">${x.trend}</span> ` : ''}${esc(metaLabel(h, x))}</b><br><small class="muted">${x.from > today() ? 'a partir de ' + fmtDate(x.from) : fmtDate(x.from) + ' – ' + (x.to ? fmtDate(x.to) : 'hoje')}</small></div><div style="text-align:right">${x.need ? `<b>${Math.round(x.got / x.need * 100)}%</b><br><small class="muted">${x.got} de ${x.need} ${w ? (x.need === 1 ? 'semana' : 'semanas') : (x.need === 1 ? 'dia' : 'dias')}</small>` : '<small class="muted">ainda não começou</small>'}</div></div>`).join('')}`;
 }
 const dailyHabits = d => active().filter(h => h.freq !== 'weekly' && dueOn(h, d));
 const perfect = d => { const hs = dailyHabits(d); return hs.length ? hs.every(h => doneOn(h, d)) : null; };
@@ -310,15 +335,15 @@ function control(h, d) {
     if (extError[h.source]) return `<small class="muted" style="color:#a23a2c;text-align:right">Erro ao ler o ${src.app}</small>`;
     if (!extLoaded[h.source]) return '<small class="muted">carregando…</small>';
     if (h.kind === 'check') return `<div class="check ${on ? 'on' : ''}" style="${on ? 'background:' + h.color : ''}" title="Marcado automaticamente pelo ${src.app}">${on ? '✓' : ''}</div>`;
-    return `<div class="counter"><b style="${on ? 'color:' + h.color : ''}">${fmtVal(h, v)}<br><small class="muted">de ${fmtVal(h, h.target)}</small></b></div>`;
+    return `<div class="counter"><b style="${on ? 'color:' + h.color : ''}">${fmtVal(h, v)}<br><small class="muted">de ${fmtVal(h, targetAt(h, d))}</small></b></div>`;
   }
   if (h.kind === 'check') { const on = doneOn(h, d); return `<button class="check ${on ? 'on' : ''}" style="${on ? 'background:' + h.color : ''}" data-act="toggle" data-h="${h.id}" data-d="${d}" ${future ? 'disabled' : ''} aria-label="${on ? 'Desmarcar' : 'Marcar'} ${esc(h.name)}">${on ? '✓' : ''}</button>`; }
   const v = val(h, d);
-  return `<div class="counter"><button data-act="dec" data-h="${h.id}" data-d="${d}" ${future || !v ? 'disabled' : ''} aria-label="Menos">−</button><b style="${v >= h.target ? 'color:' + h.color : ''}">${num(v)}/${num(h.target)}<br><small class="muted">${esc(h.unit)}</small></b><button data-act="inc" data-h="${h.id}" data-d="${d}" ${future ? 'disabled' : ''} aria-label="Mais" style="${v >= h.target ? 'background:' + h.color + ';color:#fff;border-color:' + h.color : ''}">+</button></div>`;
+  return `<div class="counter"><button data-act="dec" data-h="${h.id}" data-d="${d}" ${future || !v ? 'disabled' : ''} aria-label="Menos">−</button><b style="${v >= targetAt(h, d) ? 'color:' + h.color : ''}">${num(v)}/${num(targetAt(h, d))}<br><small class="muted">${esc(h.unit)}</small></b><button data-act="inc" data-h="${h.id}" data-d="${d}" ${future ? 'disabled' : ''} aria-label="Mais" style="${v >= targetAt(h, d) ? 'background:' + h.color + ';color:#fff;border-color:' + h.color : ''}">+</button></div>`;
 }
 function habitRow(h, d) {
   let done = doneOn(h, d), sub = freqLabel(h);
-  if (h.freq === 'weekly') { const c = weekCount(h, d); sub += ` · ${c}/${h.times} nesta semana`; if (c >= h.times) done = true; }
+  if (h.freq === 'weekly') { const c = weekCount(h, d); const tt = timesAt(h, d); sub += ` · ${c}/${tt} nesta semana`; if (c >= tt) done = true; }
   const st = streak(h);
   if (h.source) sub += ` · via ${SOURCES[h.source].app}`;
   if (st) sub += ` · 🪜 ${st} ${h.freq === 'weekly' ? (st === 1 ? 'semana' : 'semanas') : (st === 1 ? 'degrau' : 'degraus')}`;
@@ -329,7 +354,7 @@ function viewHoje() {
   const list = active().filter(h => h.start <= day);
   if (!active().length) return emptyStart();
   const due = list.filter(h => dueOn(h, day)), rest = list.filter(h => !dueOn(h, day));
-  const isDone = h => doneOn(h, day) || (h.freq === 'weekly' && weekCount(h, day) >= h.times);
+  const isDone = h => doneOn(h, day) || (h.freq === 'weekly' && weekCount(h, day) >= timesAt(h, day));
   const done = due.filter(isDone).length, pct = due.length ? Math.round(done / due.length * 100) : 0;
   const msg = !due.length ? 'Dia de folga. Descanse também faz parte.' : done === due.length ? 'Degrau subido hoje! 🪜' : done === 0 ? (day === today() ? 'Bora subir o primeiro degrau?' : 'Nada marcado neste dia.') : `Faltam ${due.length - done}. Você consegue.`;
   const ps = perfectStreak();
@@ -362,7 +387,7 @@ function viewSemana() {
       const shown = done ? '✓' : part ? (h.unit === 'ml' || h.unit === 'min' ? fmtVal(h, v).replace(' L', '') : num(v)) : '';
       return `<button class="cell ${h.source && !future && !before ? 'auto' : ''} ${!due || before ? 'off' : ''} ${part ? 'part' : ''}" style="${style}${h.source ? ';cursor:default' : ''}" data-act="cell" data-h="${h.id}" data-d="${d}" ${before || future || h.source ? 'disabled' : ''} aria-label="${esc(h.name)} ${fmtDate(d)}" title="${h.source ? 'Automático: ' + fmtVal(h, v) : ''}">${shown}</button>`;
     }).join('');
-    const extra = h.freq === 'weekly' ? `<small class="muted">${weekCount(h, ws)}/${h.times}</small>` : '';
+    const extra = h.freq === 'weekly' ? `<small class="muted">${weekCount(h, ws)}/${timesAt(h, ws)}</small>` : '';
     return `<div class="lbl" title="${esc(h.name)}">${esc(h.emoji)} ${esc(h.name)} ${extra}</div>${cells}`;
   }).join('');
   const label = `${fmtDate(ws, { day: 'numeric', month: 'short' })} – ${fmtDate(days[6], { day: 'numeric', month: 'short' })}`;
@@ -411,14 +436,14 @@ function viewProgresso() {
   };
   return `<section class="card"><div class="row between"><button data-act="month" data-n="-1">‹</button><h3>${monthName(month)}</h3><button data-act="month" data-n="1" ${month >= t.slice(0, 7) ? 'disabled' : ''}>›</button></div>
     <div class="stats"><div class="stat"><b>${perfectDays}</b><small class="muted">dias completos</small></div><div class="stat"><b>${counted ? Math.round(perfectDays / counted * 100) : 0}%</b><small class="muted">do mês até agora</small></div><div class="stat"><b>${perfectStreak()}</b><small class="muted">dias completos seguidos</small></div></div></section>
-  ${hs.map(h => { const r = rate30(h), w = h.freq === 'weekly'; return `<section class="card"><div class="row">${emojiBox(h)}<div class="grow"><h3>${esc(h.name)}</h3><small class="muted">${freqLabel(h)}${h.kind === 'count' ? ' · meta de ' + (h.source ? fmtVal(h, h.target) : num(h.target) + ' ' + esc(h.unit)) : ''}${h.source ? ' · via ' + SOURCES[h.source].app : ''}</small></div></div>
-    <div class="stats"><div class="stat"><b>${streak(h)}</b><small class="muted">${w ? 'semanas' : 'degraus'} seguidos</small></div><div class="stat"><b>${bestStreak(h)}</b><small class="muted">recorde</small></div><div class="stat"><b>${r === null ? '–' : r + '%'}</b><small class="muted">${w ? 'últimas 4 semanas' : 'últimos 30 dias'}</small></div></div>${cal(h)}</section>`; }).join('')}`;
+  ${hs.map(h => { const r = rate30(h), w = h.freq === 'weekly'; return `<section class="card"><div class="row">${emojiBox(h)}<div class="grow"><h3>${esc(h.name)}</h3><small class="muted">${freqLabel(h)}${h.kind === 'count' ? ' · meta de ' + (h.source ? fmtVal(h, targetAt(h, today())) : num(targetAt(h, today())) + ' ' + esc(h.unit)) : ''}${h.source ? ' · via ' + SOURCES[h.source].app : ''}</small></div></div>
+    <div class="stats"><div class="stat"><b>${streak(h)}</b><small class="muted">${w ? 'semanas' : 'degraus'} seguidos</small></div><div class="stat"><b>${bestStreak(h)}</b><small class="muted">recorde</small></div><div class="stat"><b>${r === null ? '–' : r + '%'}</b><small class="muted">${w ? 'últimas 4 semanas' : 'últimos 30 dias'}</small></div></div>${cal(h)}${planHtml(h)}<p style="margin-top:10px"><button data-act="edithabit" data-h="${h.id}">Mudar meta</button></p></section>`; }).join('')}`;
 }
 
 function viewHabitos() {
   const hs = active(), arch = state.habits.filter(h => h.archived);
   return `<section class="card"><div class="row between"><h2>Seus hábitos</h2><button class="primary" data-act="newhabit">+ Novo</button></div>
-    ${hs.length ? hs.map((h, i) => `<div class="habit">${emojiBox(h)}<div class="grow"><div class="name">${esc(h.name)}</div><small class="muted">${freqLabel(h)}${h.kind === 'count' ? ' · ' + (h.source ? fmtVal(h, h.target) : num(h.target) + ' ' + esc(h.unit)) : ''}${h.source ? ' · via ' + SOURCES[h.source].app : ''} · desde ${fmtDate(h.start)}</small></div>
+    ${hs.length ? hs.map((h, i) => `<div class="habit">${emojiBox(h)}<div class="grow"><div class="name">${esc(h.name)}</div><small class="muted">${freqLabel(h)}${h.kind === 'count' ? ' · ' + (h.source ? fmtVal(h, targetAt(h, today())) : num(targetAt(h, today())) + ' ' + esc(h.unit)) : ''}${h.source ? ' · via ' + SOURCES[h.source].app : ''} · desde ${fmtDate(h.start)}</small></div>
       <button class="ghost" data-act="up" data-h="${h.id}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="ghost" data-act="down" data-h="${h.id}" ${i === hs.length - 1 ? 'disabled' : ''} aria-label="Descer">↓</button><button data-act="edithabit" data-h="${h.id}">Editar</button></div>`).join('') : '<p class="empty">Nenhum hábito ativo ainda.</p>'}
     ${!hs.length ? `<div class="chips" style="margin-top:8px">${TEMPLATES.map((t, i) => `<button data-act="tpl" data-i="${i}">${t.emoji} ${esc(t.name)}</button>`).join('')}</div>` : ''}</section>
   ${arch.length ? `<p class="section-title">Arquivados</p><section class="card">${arch.map(h => `<div class="habit">${emojiBox(h)}<div class="grow"><div class="name">${esc(h.name)}</div><small class="muted">O histórico continua guardado</small></div><button data-act="restore" data-h="${h.id}">Reativar</button><button class="danger" data-act="delhabit" data-h="${h.id}">Excluir</button></div>`).join('')}</section>` : ''}
@@ -434,7 +459,7 @@ $('content').addEventListener('click', e => {
   if (a === 'toggle') setVal(h, d, doneOn(h, d) ? 0 : 1);
   else if (a === 'inc') setVal(h, d, val(h, d) + 1);
   else if (a === 'dec') setVal(h, d, val(h, d) - 1);
-  else if (a === 'cell') { if (h.kind === 'check') setVal(h, d, doneOn(h, d) ? 0 : 1); else setVal(h, d, val(h, d) >= h.target ? 0 : val(h, d) + 1); }
+  else if (a === 'cell') { if (h.kind === 'check') setVal(h, d, doneOn(h, d) ? 0 : 1); else setVal(h, d, val(h, d) >= targetAt(h, d) ? 0 : val(h, d) + 1); }
   else if (a === 'day') { const n = addDays(day, +b.dataset.n); if (n <= today()) { day = n; render(); } }
   else if (a === 'today') { day = today(); render(); }
   else if (a === 'week') { weekRef = addDays(weekRef, 7 * b.dataset.n); render(); }
@@ -468,7 +493,7 @@ function openModal(html, onsubmit) {
 }
 
 function habitForm(h, tpl) {
-  const x = h || { name: '', emoji: '✅', color: COLORS[0], kind: 'check', target: 8, unit: 'vezes', freq: 'daily', days: [1, 2, 3, 4, 5], times: 3, start: today(), ...(tpl || {}) };
+  const x = h ? { ...h, ...(() => { const c = at(h, today()); return { target: h.kind === 'count' ? c.target : h.target, times: c.times }; })() } : { name: '', emoji: '✅', color: COLORS[0], kind: 'check', target: 8, unit: 'vezes', freq: 'daily', days: [1, 2, 3, 4, 5], times: 3, start: today(), ...(tpl || {}) };
   const f = openModal(`<h2>${h ? 'Editar hábito' : 'Novo hábito'}</h2>
     <label for="f-source">Preencher automaticamente</label><select id="f-source" name="source"><option value="">Não, eu marco aqui</option>${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}" ${x.source === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
     <label for="f-name">Nome</label><input id="f-name" name="name" required maxlength="60" value="${esc(x.name)}" placeholder="Ex.: Treinar, Ler, Beber água">
@@ -481,6 +506,8 @@ function habitForm(h, tpl) {
     <label>Frequência</label><div class="chips"><label><input type="radio" name="freq" value="daily" ${x.freq === 'daily' ? 'checked' : ''}>Todo dia</label><label><input type="radio" name="freq" value="days" ${x.freq === 'days' ? 'checked' : ''}>Dias da semana</label><label><input type="radio" name="freq" value="weekly" ${x.freq === 'weekly' ? 'checked' : ''}>Vezes por semana</label></div>
     <div id="daysbox" class="chips" style="margin-top:8px">${WEEK_ORDER.map(d => `<label><input type="checkbox" name="days" value="${d}" ${x.days.includes(d) ? 'checked' : ''}>${WD[d]}</label>`).join('')}</div>
     <div id="timesbox"><label for="f-times">Quantas vezes por semana</label><input id="f-times" name="times" type="number" min="1" max="7" value="${x.times}"></div>
+    <div id="frombox" hidden><label for="f-from">A nova meta vale a partir de</label><input id="f-from" name="from" type="date"><small class="muted">O que veio antes continua sendo avaliado pela meta antiga.</small></div>
+    ${h && planOf(h).length > 1 ? `<p class="section-title">Mudanças de meta</p>${periods(h).map((p, i) => `<div class="row between" style="padding:6px 0;border-bottom:1px solid #eee2d2"><span>${p.trend} ${esc(metaLabel(h, p))} · desde ${fmtDate(p.from)}</span>${i ? `<button type="button" class="ghost" data-delplan="${p.from}">Desfazer</button>` : ''}</div>`).join('')}` : ''}
     <label for="f-start">Começa em</label><input id="f-start" name="start" type="date" value="${x.start}" required>
     <p class="error"></p>
     <div class="row" style="margin-top:14px"><button class="primary grow">Salvar</button><button type="button" data-close class="grow">Cancelar</button></div>
@@ -498,8 +525,20 @@ function habitForm(h, tpl) {
     if (freq === 'days' && !days.length) return 'Escolha pelo menos um dia da semana.';
     if (freq === 'weekly' && !(times >= 1 && times <= 7)) return 'Escolha de 1 a 7 vezes por semana.';
     if (!DATE.test(start)) return 'Data de início inválida.';
+    // histórico de metas
+    const from = fd.get('from');
+    let plan = h ? planOf(h) : [];
+    if (h) {
+      const cur = at(h, today()), nt = kind === 'count' ? target : 1, ntimes = times >= 1 && times <= 7 ? times : 3;
+      if (nt !== cur.target || ntimes !== cur.times) {
+        let eff = DATE.test(from || '') ? from : today(); if (freq === 'weekly') eff = weekStart(eff); if (eff < start) eff = start;
+        plan = plan.filter(x => x.from < eff); plan.push({ from: eff, target: nt, times: ntimes });
+      }
+      if (plan.length) plan[0].from = start;
+    }
     const data = { name, emoji: String(fd.get('emoji')).trim() || '✅', color: COLORS.includes(fd.get('color')) ? fd.get('color') : COLORS[0], kind, target: kind === 'count' ? target : 1, unit, freq, days: days.length ? days : [1, 2, 3, 4, 5], times: times >= 1 && times <= 7 ? times : 3, start, source };
-    commit(s => { if (h) Object.assign(s.habits.find(y => y.id === h.id), data); else s.habits.push({ id: uid(), archived: false, ...data }); });
+    if (plan.length > 1) { data.plan = plan; const c = plan.filter(x => x.from <= today()).pop() || plan[0]; data.target = kind === 'count' ? c.target : 1; data.times = c.times; } else if (h) data.plan = undefined;
+    commit(s => { if (h) { const y = s.habits.find(z => z.id === h.id); Object.assign(y, data); if (!data.plan) delete y.plan; } else { if (!data.plan) delete data.plan; s.habits.push({ id: uid(), archived: false, ...data }); } });
     if (!h && tab === 'hoje') day = today();
     if (source) loadExternal();
   });
@@ -520,9 +559,20 @@ function habitForm(h, tpl) {
     $('autobox').hidden = !src || src === 'ritmo-musculacao';
     $('autohint').textContent = src === 'gota-agua' ? 'Em litros (ex.: 2,5).' : src === 'pausa-sono' ? 'Em horas:minutos (ex.: 5:30).' : '';
     $('daysbox').hidden = q !== 'days'; $('timesbox').hidden = q !== 'weekly';
+    if (h) {
+      const a2 = String($('f-auto').value).trim().replace(',', '.'); let nt = parseInt($('f-target').value);
+      if (src === 'gota-agua') nt = Math.round(Number(a2) * 1000);
+      if (src === 'pausa-sono') { const m = a2.match(/^(\d{1,2})(?:[:hH](\d{1,2}))?/); nt = m ? (+m[1]) * 60 + (+(m[2] || 0)) : 0; }
+      const cur = at(h, today()), changed = (k === 'count' || src && src !== 'ritmo-musculacao') ? nt !== cur.target : false;
+      const changedTimes = q === 'weekly' && parseInt($('f-times').value) !== cur.times;
+      $('frombox').hidden = !(changed || changedTimes);
+      if (!$('f-from').value) $('f-from').value = q === 'weekly' ? weekStart(today()) : today();
+    }
   };
+  f.addEventListener('input', sync);
   f.addEventListener('change', sync); sync();
   f.querySelectorAll('[data-emoji]').forEach(b => b.onclick = () => { $('f-emoji').value = b.dataset.emoji; });
+  f.querySelectorAll('[data-delplan]').forEach(b => b.onclick = () => { if (!confirm('Desfazer essa mudança de meta? A meta anterior volta a valer nesse período.')) return; commit(s => { const y = s.habits.find(z => z.id === h.id); y.plan = planOf(y).filter(x => x.from !== b.dataset.delplan); const c = y.plan.filter(x => x.from <= today()).pop() || y.plan[0]; if (y.kind === 'count') y.target = c.target; y.times = c.times; if (y.plan.length < 2) delete y.plan; }); modal.close(); });
   if (h) $('archivebtn').onclick = () => { if (confirm(`Arquivar "${h.name}"? Ele sai da rotina, mas o histórico fica guardado.`)) { commit(s => { s.habits.find(y => y.id === h.id).archived = true; }); modal.close(); } };
 }
 
